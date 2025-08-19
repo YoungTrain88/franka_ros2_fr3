@@ -14,15 +14,28 @@ find_package(geometry_msgs REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(franka_msgs REQUIRED)##
+find_package(shape_msgs REQUIRED)##
 
 
 add_executable(move_to_point_node src/move_to_point_node.cpp)##
+add_executable(simple_move_to_point_node src/simple_move_to_point_node.cpp)##
+add_executable(precision_balance_test src/precision_balance_test.cpp)##
 
 
 target_include_directories(move_to_point_node PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 target_compile_features(move_to_point_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
+
+target_include_directories(simple_move_to_point_node PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_compile_features(simple_move_to_point_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
+
+target_include_directories(precision_balance_test PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_compile_features(precision_balance_test PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
 ament_target_dependencies(
   move_to_point_node
   "rclcpp"
@@ -34,7 +47,31 @@ ament_target_dependencies(
   "franka_msgs"
 )##
 
-install(TARGETS move_to_point_node
+ament_target_dependencies(
+  simple_move_to_point_node
+  "rclcpp"
+  "rclcpp_action"
+  "moveit_msgs"
+  "geometry_msgs"
+  "tf2_geometry_msgs"
+  "sensor_msgs"
+  "franka_msgs"
+  "shape_msgs"
+)##
+
+ament_target_dependencies(
+  precision_balance_test
+  "rclcpp"
+  "rclcpp_action"
+  "moveit_msgs"
+  "geometry_msgs"
+  "tf2_geometry_msgs"
+  "sensor_msgs"
+  "franka_msgs"
+  "shape_msgs"
+)##
+
+install(TARGETS move_to_point_node simple_move_to_point_node precision_balance_test
   DESTINATION lib/${PROJECT_NAME})##
 
 if(BUILD_TESTING)

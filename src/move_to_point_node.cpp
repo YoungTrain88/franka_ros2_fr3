@@ -66,18 +66,18 @@ public:
         //request.pipeline_id = "ompl";
         request.planner_id = "RRTConnectkConfigDefault";
         request.allowed_planning_time = 10.0;
-        request.max_velocity_scaling_factor = 0.2; //最大速度缩放因子。
-        request.max_acceleration_scaling_factor = 0.2; //最大加速度缩放因子。
+        request.max_velocity_scaling_factor = 0.1; //降低速度以提高精度
+        request.max_acceleration_scaling_factor = 0.1; //降低加速度以提高精度
 
         // --- 关键补充：将起始状态设置为当前机器人的状态 ---
         request.start_state.is_diff = true;
 
         // --- 设置目标位姿 ---
         geometry_msgs::msg::Pose target_pose;
-        // 修改为更合理的位置：在机器人前方，适当高度
-        target_pose.position.x = 0.3;   // 前方40cm
-        target_pose.position.y = 0.2;   // 正中间  
-        target_pose.position.z = 0.4;   // 高度30cm（相对于base）
+        // 修改为更合理和可达的位置
+        target_pose.position.x = 0.4;   // 前方40cm
+        target_pose.position.y = 0.0;   // 中央位置  
+        target_pose.position.z = 0.4;   // 高度40cm（相对于base）
         
         // 使用 tf2 将欧拉角 (Roll, Pitch, Yaw) 转换为四元数
         tf2::Quaternion q;
@@ -97,15 +97,15 @@ public:
         pcm.constraint_region.primitive_poses.push_back(target_pose);
         pcm.weight = 1.0;
 
-        // 创建姿态约束 (修正为 fr3 连杆)
+        // 创建姿态约束 (修正为 fr3 连杆) - 放宽容差
         moveit_msgs::msg::OrientationConstraint ocm;
         ocm.header.frame_id = "fr3_link0";
         ocm.link_name = "fr3_hand_tcp";//此处考虑到夹爪的补偿不使用fr_link8##
         ocm.orientation = target_pose.orientation;
-        ocm.absolute_x_axis_tolerance = 0.001;//大幅减小或移除容差
-        ocm.absolute_y_axis_tolerance = 0.001;
-        ocm.absolute_z_axis_tolerance = 0.001;
-        ocm.weight = 1.0;
+        ocm.absolute_x_axis_tolerance = 0.1;//放宽容差到0.1弧度 (~5.7度)
+        ocm.absolute_y_axis_tolerance = 0.1;
+        ocm.absolute_z_axis_tolerance = 0.1;
+        ocm.weight = 0.5; // 降低姿态约束权重
 
         // --- 将约束添加到目标中 (修正部分) ---
         moveit_msgs::msg::Constraints constraints;
@@ -182,6 +182,17 @@ private:
             RCLCPP_INFO(this->get_logger(), "X轴误差: %.4f m", x - target_pose_.position.x);
             RCLCPP_INFO(this->get_logger(), "Y轴误差: %.4f m", y - target_pose_.position.y);
             RCLCPP_INFO(this->get_logger(), "Z轴误差: %.4f m", z - target_pose_.position.z);
+            
+            // 精度评估
+            if (franka_pos_error < 0.01) {
+                RCLCPP_INFO(this->get_logger(), "✅ 精度优秀 (误差 < 1cm)");
+            } else if (franka_pos_error < 0.05) {
+                RCLCPP_INFO(this->get_logger(), "✅ 精度良好 (误差 < 5cm)");
+            } else if (franka_pos_error < 0.1) {
+                RCLCPP_WARN(this->get_logger(), "⚠️  精度一般 (误差 < 10cm)");
+            } else {
+                RCLCPP_ERROR(this->get_logger(), "❌ 精度较差 (误差 > 10cm)");
+            }
             
             // 显示姿态信息
             RCLCPP_INFO(this->get_logger(), "--- 姿态信息 ---");
@@ -341,6 +352,43 @@ private:
         
         RCLCPP_INFO(this->get_logger(), "================");
     }
+    
+    // 错误分析函数
+    void print_error_analysis(int error_code)
+    {
+        RCLCPP_INFO(this->get_logger(), "=== 错误分析 ===");
+        
+        switch(error_code) {
+            case -1:
+                RCLCPP_ERROR(this->get_logger(), "FAILURE: 一般性错误");
+                break;
+            case 1:
+                RCLCPP_INFO(this->get_logger(), "SUCCESS: 成功");
+                break;
+            case -2:
+                RCLCPP_ERROR(this->get_logger(), "PLANNING_FAILED: 规划失败");
+                RCLCPP_ERROR(this->get_logger(), "建议: 尝试调整目标位置或增加规划时间");
+                break;
+            case -31:
+                RCLCPP_ERROR(this->get_logger(), "NO_IK_SOLUTION: 无逆运动学解");
+                RCLCPP_ERROR(this->get_logger(), "建议: 目标位置可能超出机器人工作空间或存在奇异点");
+                break;
+            case -12:
+                RCLCPP_ERROR(this->get_logger(), "GOAL_IN_COLLISION: 目标处于碰撞");
+                break;
+            case -13:
+                RCLCPP_ERROR(this->get_logger(), "GOAL_VIOLATES_PATH_CONSTRAINTS: 目标违反路径约束");
+                break;
+            case -14:
+                RCLCPP_ERROR(this->get_logger(), "GOAL_CONSTRAINTS_VIOLATED: 目标约束被违反");
+                break;
+            default:
+                RCLCPP_ERROR(this->get_logger(), "未知错误代码: %d", error_code);
+                break;
+        }
+        
+        RCLCPP_INFO(this->get_logger(), "================");
+    }
 
     // 服务器响应回调
     void goal_response_callback(const GoalHandleMoveGroup::SharedPtr & goal_handle)
@@ -375,6 +423,7 @@ private:
                 break;
             case rclcpp_action::ResultCode::ABORTED:
                 RCLCPP_ERROR(this->get_logger(), "Goal was aborted. Error code: %d", result.result->error_code.val);
+                print_error_analysis(result.result->error_code.val);
                 return;
             case rclcpp_action::ResultCode::CANCELED:
                 RCLCPP_ERROR(this->get_logger(), "Goal was canceled");
