@@ -1,89 +1,55 @@
 cmake_minimum_required(VERSION 3.8)
-project(my_franka_controller)
+project(my_franka_scripts)
 
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  add_compile_options(-Wall -Wextra -Wpedantic)
-endif()
-
-# find dependencies
+# --- C++ 部分 ---
+# 查找所有需要的ROS 2包
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
-find_package(rclcpp_action REQUIRED)
-find_package(moveit_msgs REQUIRED)
-find_package(geometry_msgs REQUIRED)
+find_package(moveit_ros_planning_interface REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
-find_package(sensor_msgs REQUIRED)
-find_package(franka_msgs REQUIRED)##
-find_package(shape_msgs REQUIRED)##
 
-
-add_executable(move_to_point_node src/move_to_point_node.cpp)##
-add_executable(simple_move_to_point_node src/simple_move_to_point_node.cpp)##
-add_executable(precision_balance_test src/precision_balance_test.cpp)##
-
-
-target_include_directories(move_to_point_node PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(move_to_point_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-
-target_include_directories(simple_move_to_point_node PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(simple_move_to_point_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-
-target_include_directories(precision_balance_test PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>)
-target_compile_features(precision_balance_test PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
-ament_target_dependencies(
-  move_to_point_node
-  "rclcpp"
-  "rclcpp_action"
-  "moveit_msgs"
-  "geometry_msgs"
-  "tf2_geometry_msgs"
-  "sensor_msgs"
-  "franka_msgs"
-)##
+# 添加C++可执行文件
+add_executable(pose_goal_node src/pose_goal_node.cpp)
+# --- 添加新的诊断程序 ---
+add_executable(check_params src/check_params.cpp)
 
 ament_target_dependencies(
-  simple_move_to_point_node
-  "rclcpp"
-  "rclcpp_action"
-  "moveit_msgs"
-  "geometry_msgs"
-  "tf2_geometry_msgs"
-  "sensor_msgs"
-  "franka_msgs"
-  "shape_msgs"
-)##
+  check_params
+  rclcpp
+)
 
+
+
+# 链接依赖库
 ament_target_dependencies(
-  precision_balance_test
-  "rclcpp"
-  "rclcpp_action"
-  "moveit_msgs"
-  "geometry_msgs"
-  "tf2_geometry_msgs"
-  "sensor_msgs"
-  "franka_msgs"
-  "shape_msgs"
-)##
+  pose_goal_node
+  rclcpp
+  moveit_ros_planning_interface
+  tf2_geometry_msgs
+)
 
-install(TARGETS move_to_point_node simple_move_to_point_node precision_balance_test
-  DESTINATION lib/${PROJECT_NAME})##
+# 安装可执行文件 (这是最关键的一行!)
+install(
+  TARGETS pose_goal_node
+  DESTINATION lib/${PROJECT_NAME}
+)
 
-if(BUILD_TESTING)
-  find_package(ament_lint_auto REQUIRED)
-  # the following line skips the linter which checks for copyrights
-  # comment the line when a copyright and license is added to all source files
-  set(ament_cmake_copyright_FOUND TRUE)
-  # the following line skips cpplint (only works in a git repo)
-  # comment the line when this package is in a git repo and when
-  # a copyright and license is added to all source files
-  set(ament_cmake_cpplint_FOUND TRUE)
-  ament_lint_auto_find_test_dependencies()
-endif()
+install(
+  TARGETS check_params
+  DESTINATION lib/${PROJECT_NAME}
+)
+# --- Python部分保持不变 ---
+find_package(ament_cmake_python REQUIRED)
+#find_package(python3 REQUIRED)
+ament_python_install_package(${PROJECT_NAME})
+
+# 安装Python脚本
+install(PROGRAMS
+  my_franka_scripts/move_to_point_node.py
+  my_franka_scripts/move_to_point_fixed.py
+  my_franka_scripts/simple_move_to_point_node.py
+  my_franka_scripts/pick_and_place_node.py
+  DESTINATION lib/${PROJECT_NAME}
+)
 
 ament_package()
